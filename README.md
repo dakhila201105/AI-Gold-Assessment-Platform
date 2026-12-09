@@ -1,69 +1,33 @@
+# AI Gold Assessment Platform — OpenCV edition
 
-## AI-Powered Remote Gold Assessment for Lending
+The React assessment screen sends uploaded jewellery images to a local Python/Flask API. The backend uses OpenCV for image decoding, basic image-quality checks, HSV colour statistics, edge density and colour-region contours. It does **not** call Claude, Anthropic, or another hosted AI model.
 
----
+## Run the backend
 
-## 🚀 Overview
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\\Scripts\\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python app.py
+```
 
-We use a full-stack, multi-modal AI system designed to remotely assess gold jewelry for lending purposes. It allows users to upload images (and optionally audio) of gold items using a smartphone, and the system provides intelligent estimates of weight, purity, and authenticity risk.
+The API listens at http://localhost:5000. Health check: http://localhost:5000/api/health.
 
-The goal of this project is to enable financial institutions such as NBFCs to digitize gold loan processing, reduce dependency on physical branches, and improve accessibility in rural and semi-urban regions.
+## Run the React frontend
 
----
+Run the existing React application using its own package setup. The frontend defaults to http://localhost:5000. To change the API URL, set `window.__GOLD_API_URL__` before mounting the React component.
 
-## 🎯 Problem Statement
+## API
 
-India has one of the largest private gold reserves globally. Gold loans are widely used for quick credit access, but the traditional process has several limitations:
+- `GET /api/health`
+- `POST /api/analyze` — multipart form with one to four `images` fields and optional `customerData` JSON.
 
-- Requires physical visits to branches  
-- Depends on manual evaluation by trained staff  
-- Needs expensive equipment like XRF machines  
-- Slows down customer onboarding  
+Supported images: JPG, PNG and WEBP; 8 MB maximum per image.
 
-👉 We solves this by providing a fully digital, AI-driven gold assessment system.
+## Important assessment boundary
 
----
+OpenCV colour statistics are not proof of gold content. This version intentionally does not infer karat, purity, hallmark authenticity, jewellery weight, fraud, or loan eligibility from pixels. Use a calibrated scale for net weight and an approved assay/XRF process for purity. Hallmark reading/authentication, jewellery-type classification and trained fraud models are not included in this initial OpenCV implementation.
 
-## 🧠 Key Features
-
-### 📸 Computer Vision
-- Detects jewelry type (Ring, Chain, Bangle)
-- Identifies hallmarks (916, 750, BIS)
-- Detects plating and surface wear
-
-### 🎙 Audio Processing
-- Tap sound analysis
-- Resonance-based material detection
-- Frequency and decay pattern evaluation
-
-### ⚖️ Estimation Models
-- Weight estimation (range-based)
-- Purity estimation (karat range)
-
-### 🔗 Multi-Modal Fusion
-- Combines image + audio + logic
-- Produces confidence score
-
-### 🚨 Fraud Detection
-- Detects fake hallmarks
-- Identifies gold-plated items
-- Flags inconsistencies
-
----
-
-## 📊 Output
-<img width="1588" height="863" alt="image" src="https://github.com/user-attachments/assets/7f9d63d3-9634-4a96-9862-a95463697291" />
-<img width="1576" height="885" alt="image" src="https://github.com/user-attachments/assets/cd8da08c-072f-4b8b-9a5e-d7f278a4c85f" />
-<img width="1626" height="889" alt="image" src="https://github.com/user-attachments/assets/50ea65ee-85d1-45ab-a294-cb794398fd0f" />
-
-The system generates:
-
-```json
-{
-  "jewelry_type": "Bangle",
-  "weight_estimate": "58g – 101.1g",
-  "purity_estimate": "20K – 24K",
-  "authenticity_risk": "Low",
-  "confidence_score": 0.78,
-  "final_decision": "Pre-Approve"
-}
+For deployment, set `FRONTEND_ORIGIN` to the exact frontend origin and serve behind HTTPS with authentication, request limits and appropriate file-retention controls.
