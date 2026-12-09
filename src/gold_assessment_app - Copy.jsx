@@ -1,71 +1,6 @@
 import { useState, useRef, useCallback } from "react";
 
-const SYSTEM_PROMPT = `You are an expert AI gold jewelry assessor for NBFC lending purposes. You analyze jewelry images with the precision of a certified gemologist combined with computer vision intelligence.
-
-Analyze the provided gold jewelry image(s) and return ONLY a valid JSON object (no markdown, no preamble) with this exact structure:
-
-{
-  "jewelryType": "ring|chain|bangle|necklace|earring|pendant|bracelet|other",
-  "jewelrySubtype": "plain band|stone-set|filigree|rope chain|etc",
-  "weightEstimate": {
-    "minGrams": number,
-    "maxGrams": number,
-    "confidence": number (0-100),
-    "basis": "brief reasoning"
-  },
-  "purityAssessment": {
-    "karatMin": number (8-24),
-    "karatMax": number (8-24),
-    "confidence": number (0-100),
-    "colorAnalysis": "brief color observation",
-    "hallmarksDetected": ["list of visible marks like 916, BIS, 22K, etc or empty array"],
-    "hallmarkConfidence": number (0-100)
-  },
-  "authenticityAnalysis": {
-    "platingRisk": "none|low|moderate|high",
-    "platingIndicators": ["list of indicators observed"],
-    "wearLevel": "none|minimal|moderate|heavy",
-    "structureType": "solid|likely_solid|uncertain|likely_hollow|hollow",
-    "colorConsistency": "consistent|minor_variation|significant_variation",
-    "surfaceQuality": "excellent|good|fair|poor"
-  },
-  "fraudIndicators": {
-    "fakeHallmarkRisk": "none|low|moderate|high",
-    "inconsistencies": ["list any red flags or empty array"],
-    "overallFraudRisk": "none|low|moderate|high"
-  },
-  "riskLevel": "Low|Medium|High",
-  "riskReasons": ["brief bullet reasons"],
-  "confidenceScores": {
-    "overall": number (0-100),
-    "weightEstimation": number (0-100),
-    "purityAssessment": number (0-100),
-    "authenticityCheck": number (0-100),
-    "fraudDetection": number (0-100)
-  },
-  "finalGuidance": "Pre-Approve|Needs Verification|Reject",
-  "guidanceReasons": ["key factors driving this decision"],
-  "estimatedLoanValue": {
-    "minINR": number,
-    "maxINR": number,
-    "basis": "at current market rates (approx)"
-  },
-  "recommendedActions": ["list of next steps for NBFC"],
-  "imageQuality": "excellent|good|fair|poor",
-  "additionalNotes": "any other relevant observations"
-}
-
-Base weight estimates on:
-- Ring: typically 2-15g depending on band width and stone
-- Chain/necklace: typically 5-40g depending on length and thickness
-- Bangle: typically 10-30g solid, 3-12g hollow
-- Earrings: typically 1-8g each
-
-For purity: look for yellow-gold color saturation, hallmarks, color uniformity. 
-22K (916): rich warm yellow; 18K (750): slightly paler; 14K (585): noticeably paler or rosy
-Be conservative in estimates to protect lending risk.`;
-
-const GOLD_PRICE_PER_GRAM_22K = 7200;
+const API_BASE_URL = window.__GOLD_API_URL__ || "http://localhost:5000";
 
 export default function GoldAssessmentApp() {
   const [step, setStep] = useState("upload");
@@ -125,70 +60,25 @@ export default function GoldAssessmentApp() {
   };
 
   const analyzeGold = async () => {
-    if (!imagePreviews.length) return;
+    if (!images.length) return;
     setIsAnalyzing(true);
     setError(null);
     setAnalysisLog([]);
     setStep("analyzing");
-
     try {
-      log("Initializing multimodal AI pipeline...");
-      await delay(400);
-      log("Loading computer vision model (gold-cv-v3)...");
-      await delay(500);
-      log(`Processing ${imagePreviews.length} image(s) through preprocessing pipeline...`);
-      await delay(600);
-      log("Running hallmark detection module...");
-      await delay(400);
-      log("Analyzing surface texture and color spectrum...");
-      await delay(500);
-      log("Running fraud detection module...");
-      await delay(400);
-      log("Estimating geometric volume from depth cues...");
-      await delay(500);
-      log("Fusing multimodal signals...");
-      await delay(300);
-
-      const content = [];
-      imagePreviews.forEach((preview, i) => {
-        const base64 = preview.split(",")[1];
-        const mimeMatch = preview.match(/data:([^;]+);/);
-        const mediaType = mimeMatch ? mimeMatch[1] : "image/jpeg";
-        content.push({ type: "image", source: { type: "base64", media_type: mediaType, data: base64 } });
-      });
-
-      let userText = "Please analyze this gold jewelry for lending assessment.";
-      if (customerData.declaredWeight) userText += ` Customer declared weight: ${customerData.declaredWeight}g.`;
-      if (customerData.declaredKarat) userText += ` Customer declared karat: ${customerData.declaredKarat}K.`;
-      if (customerData.hasBill) userText += " Customer has original purchase bill.";
-      if (customerData.itemAge) userText += ` Item age: approximately ${customerData.itemAge} years.`;
-      if (customerData.loanAmount) userText += ` Requested loan amount: ₹${customerData.loanAmount}.`;
-      content.push({ type: "text", text: userText });
-
-      const response = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "claude-sonnet-4-20250514",
-          max_tokens: 1500,
-          system: SYSTEM_PROMPT,
-          messages: [{ role: "user", content }],
-        }),
-      });
-
-      if (!response.ok) throw new Error(`API error: ${response.status}`);
-      const data = await response.json();
-      const rawText = data.content.map(b => b.text || "").join("");
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) throw new Error("Could not parse assessment response.");
-      const result = JSON.parse(jsonMatch[0]);
-
-      log("Analysis complete. Generating assessment report...");
-      await delay(400);
-      setAnalysisResult(result);
+      log("Preparing jewellery images for local processing...");
+      const formData = new FormData();
+      images.forEach(file => formData.append("images", file));
+      formData.append("customerData", JSON.stringify(customerData));
+      log("Sending images to the local OpenCV backend...");
+      const response = await fetch(`${API_BASE_URL}/api/analyze`, { method: "POST", body: formData });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `Analysis failed: HTTP ${response.status}`);
+      (data.processingLog || []).forEach(log);
+      setAnalysisResult(data.assessment);
       setStep("results");
     } catch (err) {
-      setError(err.message || "Analysis failed. Please try again.");
+      setError(err.message || "OpenCV analysis failed. Ensure the backend is running.");
       setStep("upload");
     } finally {
       setIsAnalyzing(false);
@@ -282,7 +172,7 @@ export default function GoldAssessmentApp() {
       </div>
 
       <div style={styles.stepNav}>
-        {["1. Upload & Input", "2. AI Analysis", "3. Assessment Report"].map((s, i) => (
+        {["1. Upload & Input", "2. OpenCV Analysis", "3. Assessment Report"].map((s, i) => (
           <div key={i} style={{ ...styles.stepBtn(currentStep === i, currentStep > i), borderRight: i < 2 ? "0.5px solid var(--color-border-tertiary)" : "none" }}>{s}</div>
         ))}
       </div>
@@ -381,7 +271,7 @@ export default function GoldAssessmentApp() {
           <div style={{ textAlign: "center", marginBottom: "1.5rem" }}>
             <div style={{ fontSize: 36, marginBottom: 8, animation: "spin 2s linear infinite", display: "inline-block" }}>◈</div>
             <div style={{ fontSize: 16, fontWeight: 500, color: "var(--color-text-primary)", marginBottom: 4 }}>Analyzing jewelry...</div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Multimodal AI pipeline running</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>OpenCV image processing running</div>
           </div>
           <div style={styles.analyzeLog}>
             {analysisLog.map((entry, i) => (
@@ -410,10 +300,10 @@ export default function GoldAssessmentApp() {
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
                 <div>
                   <div style={{ fontSize: 12, color: gc.color, fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>Final Assessment</div>
-                  <div style={{ fontSize: 24, fontWeight: 500, color: gc.color }}>{gc.icon} {gc.label}</div>
+                  <div style={{ fontSize: 24, fontWeight: 500, color: gc.color }}>{gc.icon} {gc.label}</div><div style={{ fontSize: 12, color: gc.color, marginTop: 6 }}>Image screening only — not a purity or weight certificate.</div>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 4 }}>Overall Confidence</div>
+                  <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 4 }}>Validated confidence</div>
                   <div style={{ fontSize: 28, fontWeight: 500, color: gc.color }}>{r.confidenceScores?.overall || "—"}%</div>
                 </div>
               </div>
@@ -434,12 +324,12 @@ export default function GoldAssessmentApp() {
               </div>
               <div style={styles.metric}>
                 <div style={styles.metricLabel}>Weight Range</div>
-                <div style={styles.metricValue}>{r.weightEstimate ? `${r.weightEstimate.minGrams}–${r.weightEstimate.maxGrams}g` : "—"}</div>
+                <div style={styles.metricValue}>{r.weightEstimate?.minGrams != null ? `${r.weightEstimate.minGrams}–${r.weightEstimate.maxGrams}g` : "Not measurable"}</div>
                 <ConfidenceBar value={r.weightEstimate?.confidence || 0} />
               </div>
               <div style={styles.metric}>
                 <div style={styles.metricLabel}>Purity Band</div>
-                <div style={styles.metricValue}>{r.purityAssessment ? `${r.purityAssessment.karatMin}K–${r.purityAssessment.karatMax}K` : "—"}</div>
+                <div style={styles.metricValue}>{r.purityAssessment?.karatMin != null ? `${r.purityAssessment.karatMin}K–${r.purityAssessment.karatMax}K` : "Not determined"}</div>
                 <ConfidenceBar value={r.purityAssessment?.confidence || 0} />
               </div>
               <div style={styles.metric}>
@@ -470,17 +360,17 @@ export default function GoldAssessmentApp() {
             )}
 
             <div style={styles.card}>
-              <div style={styles.sectionTitle}>Purity & Hallmark Analysis</div>
+              <div style={styles.sectionTitle}>Visual Colour & Hallmark Screening</div>
               <div style={styles.row2}>
-                <span style={{ color: "var(--color-text-secondary)" }}>Estimated karat range</span>
-                <Badge text={`${r.purityAssessment?.karatMin}K – ${r.purityAssessment?.karatMax}K`} />
+                <span style={{ color: "var(--color-text-secondary)" }}>Karat / purity</span>
+                <Badge text={r.purityAssessment?.karatMin != null ? `${r.purityAssessment.karatMin}K – ${r.purityAssessment.karatMax}K` : "Not determined by image"} />
               </div>
               <div style={styles.row2}>
                 <span style={{ color: "var(--color-text-secondary)" }}>Color analysis</span>
                 <span style={{ color: "var(--color-text-primary)", fontSize: 14 }}>{r.purityAssessment?.colorAnalysis || "—"}</span>
               </div>
               <div style={{ marginBottom: 8 }}>
-                <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 6 }}>Hallmarks detected</div>
+                <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 6 }}>Hallmark text (OCR not configured)</div>
                 <div>
                   {r.purityAssessment?.hallmarksDetected?.length > 0
                     ? r.purityAssessment.hallmarksDetected.map((h, i) => <span key={i} style={styles.tag}>{h}</span>)
@@ -496,7 +386,7 @@ export default function GoldAssessmentApp() {
             </div>
 
             <div style={styles.card}>
-              <div style={styles.sectionTitle}>Authenticity Analysis</div>
+              <div style={styles.sectionTitle}>Visual Surface Observations</div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
                 {[
                   ["Plating Risk", r.authenticityAnalysis?.platingRisk, getRiskColor(r.authenticityAnalysis?.platingRisk)],
@@ -521,7 +411,7 @@ export default function GoldAssessmentApp() {
             </div>
 
             <div style={styles.card}>
-              <div style={styles.sectionTitle}>Fraud Risk Assessment</div>
+              <div style={styles.sectionTitle}>Verification Flags</div>
               <div style={styles.row2}>
                 <span style={{ color: "var(--color-text-secondary)" }}>Fake hallmark risk</span>
                 <Badge text={r.fraudIndicators?.fakeHallmarkRisk || "—"} color={getRiskColor(r.fraudIndicators?.fakeHallmarkRisk)} bg={`${getRiskColor(r.fraudIndicators?.fakeHallmarkRisk)}15`} />
@@ -549,13 +439,13 @@ export default function GoldAssessmentApp() {
             </div>
 
             <div style={styles.card}>
-              <div style={styles.sectionTitle}>AI Confidence Breakdown</div>
+              <div style={styles.sectionTitle}>Image Analysis Limitations</div>
               {[
-                ["Overall Assessment", r.confidenceScores?.overall, "#b8860b"],
-                ["Weight Estimation", r.confidenceScores?.weightEstimation, "#0369a1"],
-                ["Purity Assessment", r.confidenceScores?.purityAssessment, "#7c3aed"],
-                ["Authenticity Check", r.confidenceScores?.authenticityCheck, "#16a34a"],
-                ["Fraud Detection", r.confidenceScores?.fraudDetection, "#dc2626"],
+                ["Overall assessment (not scored)", r.confidenceScores?.overall, "#b8860b"],
+                ["Weight (scale required)", r.confidenceScores?.weightEstimation, "#0369a1"],
+                ["Purity (assay required)", r.confidenceScores?.purityAssessment, "#7c3aed"],
+                ["Authenticity (physical inspection)", r.confidenceScores?.authenticityCheck, "#16a34a"],
+                ["Fraud detection (not inferred)", r.confidenceScores?.fraudDetection, "#dc2626"],
               ].map(([label, val, color]) => (
                 <div key={label} style={{ marginBottom: 14 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 6 }}>
@@ -603,8 +493,8 @@ export default function GoldAssessmentApp() {
               <button style={{ ...styles.primaryBtn, background: "var(--color-background-primary)", color: "var(--color-text-primary)", border: "0.5px solid var(--color-border-secondary)" }} onClick={() => { setStep("upload"); setAnalysisResult(null); setImages([]); setImagePreviews([]); setCustomerData({ declaredWeight: "", declaredKarat: "", hasBill: false, itemAge: "", customerName: "", loanAmount: "" }); }}>
                 ← New Assessment
               </button>
-              <button style={styles.primaryBtn} onClick={() => sendPrompt(`Based on the gold assessment result: ${r.finalGuidance} for ${r.jewelryType} (${r.weightEstimate?.minGrams}-${r.weightEstimate?.maxGrams}g, ${r.purityAssessment?.karatMin}-${r.purityAssessment?.karatMax}K, Risk: ${r.riskLevel}), what should the NBFC loan officer do next? ↗`)}>
-                Ask Loan Officer AI ↗
+              <button style={styles.primaryBtn} onClick={() => window.print()}>
+                Print Assessment
               </button>
             </div>
           </>
